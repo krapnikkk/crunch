@@ -26,7 +26,11 @@ namespace crnlib
       QueryPerformanceFrequency(reinterpret_cast<LARGE_INTEGER*>(pTicks));
    }
 #elif defined(__GNUC__)
-   #include <sys/timex.h>
+   #if defined(__EMSCRIPTEN__)
+      #include <sys/time.h>
+   #else
+      #include <sys/timex.h>
+   #endif
    inline void query_counter(timer_ticks *pTicks)
    {
       struct timeval cur_time;

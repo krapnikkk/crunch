@@ -25,6 +25,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. */
 #include <stddef.h> // For NULL, size_t
 #include <cstring> // for malloc etc
 
+#include "crnlib.h"
 #include "crn_decomp.h"
 
 extern "C" {
@@ -35,6 +36,8 @@ extern "C" {
   unsigned int crn_get_bytes_per_block(void *src, unsigned int src_size);
   unsigned int crn_get_uncompressed_size(void *p, unsigned int size, unsigned int level);
   void crn_decompress(void *src, unsigned int src_size, void *dst, unsigned int dst_size, unsigned int firstLevel, unsigned int levelCount);
+  int crn_encode_rgba(void *rgba, unsigned int width, unsigned int height, unsigned int crn_format_value, unsigned int quality, unsigned int out_ptr_ptr, unsigned int out_size_ptr);
+  void crn_free_data(void *ptr);
 }
 
 unsigned int crn_get_width(void *src, unsigned int src_size) {
@@ -107,4 +110,48 @@ void crn_decompress(void *src, unsigned int src_size, void *dst, unsigned int ds
   }
 
   crnd::crnd_unpack_end(pContext);
+}
+
+int crn_encode_rgba(
+    void *rgba,
+    unsigned int width,
+    unsigned int height,
+    unsigned int crn_format_value,
+    unsigned int quality,
+    unsigned int out_ptr_ptr,
+    unsigned int out_size_ptr) {
+  if (!rgba || !width || !height || !out_ptr_ptr || !out_size_ptr) {
+    return 0;
+  }
+
+  crn_comp_params params;
+  params.clear();
+  params.m_file_type = cCRNFileTypeCRN;
+  params.m_faces = 1;
+  params.m_levels = 1;
+  params.m_width = width;
+  params.m_height = height;
+  params.m_format = static_cast<crn_format>(crn_format_value);
+  params.m_quality_level = quality > cCRNMaxQualityLevel ? cCRNMaxQualityLevel : quality;
+  params.m_pImages[0][0] = static_cast<const crn_uint32 *>(rgba);
+
+  if (!params.check()) {
+    return 0;
+  }
+
+  crn_uint32 compressed_size = 0;
+  void *compressed_data = crn_compress(params, compressed_size, NULL, NULL);
+  if (!compressed_data || !compressed_size) {
+    return 0;
+  }
+
+  *reinterpret_cast<crn_uint32 *>(out_ptr_ptr) = static_cast<crn_uint32>(reinterpret_cast<size_t>(compressed_data));
+  *reinterpret_cast<crn_uint32 *>(out_size_ptr) = compressed_size;
+  return 1;
+}
+
+void crn_free_data(void *ptr) {
+  if (ptr) {
+    crn_free_block(ptr);
+  }
 }
